@@ -34,7 +34,7 @@ A human watching the run should be able to read those in plain language before a
 ## What you need
 
 - **The question** as asked, and **which engine** answered (ChatGPT, Google AI Overviews, Google AI Mode, Perplexity, Claude, Gemini, Copilot, Grok, other).
-- **The answer text and its cited URLs.** See *Capturing the answer* below for how to get them without extra tools.
+- **The answer text and its cited URLs.** See *Capturing the answer* below for how to get them.
 - **The subject**: the brand, person, product, or category the user cares about, so you know which claims matter.
 - Optional: the user's statement of what is wrong (for error tracing); more than one run of the same prompt (strongly preferred — see *Variance*); the current date and time.
 
@@ -42,14 +42,17 @@ If you have no citations at all (the engine answered from memory with no links),
 
 ## Capturing the answer
 
-A **first-degree citation** is a URL the engine itself attached to the answer, before you unwrap anything. Engines expose them differently; use whichever lane the user can give you and never ask them to install anything.
+A **first-degree citation** is a URL the engine itself attached to the answer, before you unwrap anything. Use an answer the user or another skill already supplied when that is the answer being traced. When you need a new answer, follow `skills/AI-ANSWER-CAPTURE.md` and record the lane for every captured answer.
 
-1. **Share link (best when it exists).** `node trace.mjs share <url>` reads two engines' public share pages without a login: **ChatGPT** (`chatgpt.com/share/…` — the page carries every message plus each citation block with the sentence it sits after, the cited URLs, titles and the retrieved snippet) and **Perplexity** (`perplexity.ai/search/…` — the thread's answer with its `[n]` markers resolved to URLs per sentence). Both give you the claim→citation pairing the engine made. For Claude, Gemini, Google AI Mode, Grok and Copilot the share page is an empty shell that renders in the browser: run `share <url> --browser` (uses the user's own Chrome through `playwright-core`, like press-clip) or ask the user to open it and paste what the sources panel shows. Copilot share links need a Microsoft sign-in; Google AI Overviews have no share of their own (sharing routes into AI Mode).
-2. **Paste.** The user pastes the answer and the sources list. ChatGPT's Copy keeps the links as markdown `([Site](url?utm_source=chatgpt.com))`; Perplexity keeps the `[n]` markers (ask for the source list too). Gemini, Claude, Copilot and AI Overviews copies usually lose the links — ask for the sources panel as well. When the engine gave only a global list, the pairing of claim to citation is yours to establish by reading the pages, and every such hop is `evidence_type: inferred` until a page quote confirms it.
-3. **Browser.** If your harness drives the user's own Chrome, the user opens the answer and you read the answer and its sources panel from the rendered page. Read one answer; never script prompting a consumer product at volume — the consumer terms of every engine forbid automated access, and repetitions belong in the API lane.
-4. **API lane (optional).** Developer APIs attach citations to text spans and are the clean way to get several runs: Claude returns the quoted `cited_text`, Gemini returns `groundingSupports` with per-segment indices, OpenAI returns `url_citation` offsets, Perplexity Sonar returns `search_results` indexed by its markers. A connected Medialyst AEO run (`newsjack` CLI or MCP) also carries cited URLs per response. Use these when the user has them; do not require them.
+For Medialyst answers, use `sources[]` to find first-degree citations. When the prose has citation markers, trace only the entries they reference. Keep unreferenced listed sources and `retrieved[]` pages as context. If the engine gave only a global citation list, read the pages to establish the claim-to-citation pairing and mark those hops `evidence_type: inferred` until a page quote confirms the pairing.
 
-Whatever the lane, **unwrap tracking wrappers** before fetching: `utm_source=chatgpt.com` parameters, Google grounding redirects (`vertexaisearch…/grounding-api-redirect/…`), Bing `ck/a` links — `node trace.mjs unwrap <url>`. Record the unwrapped URL as the citation and keep the original in `evidence_urls`.
+### Read an existing answer and its sources
+
+- **Share link.** `node trace.mjs share <url>` reads public ChatGPT and Perplexity share pages and returns the claim-to-citation pairing. For Claude, Gemini, Google AI Mode, Grok, and Copilot, use `share <url> --browser` to read the rendered page in the user's Chrome. Copilot share links require Microsoft sign-in. Google AI Overviews share through AI Mode. If you cannot open a supplied share link, ask for the original answer and its sources panel.
+- **Rendered page.** Read the complete answer and open its sources panel. Match inline links and numbered markers to source URLs, preserving which sentence each citation accompanies. Keep any other surfaced links as context.
+- **Pasted answer.** ChatGPT's Copy keeps links as Markdown. Perplexity keeps its `[n]` markers, which still need the source list. Gemini, Claude, Copilot, and AI Overviews copies usually need the sources panel too.
+
+**Unwrap tracking wrappers** before fetching with `node trace.mjs unwrap <url>`. This covers parameters such as `utm_source=chatgpt.com`, Google grounding redirects (`vertexaisearch…/grounding-api-redirect/…`), and Bing `ck/a` links. Record the unwrapped URL as the citation and keep the original in `evidence_urls`.
 
 ### Variance — one run is one sample
 

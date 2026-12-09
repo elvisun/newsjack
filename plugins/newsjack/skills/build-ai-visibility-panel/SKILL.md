@@ -90,11 +90,20 @@ Do not duplicate their judgment in this molecule.
 9. Run deterministic schema, JSON/YAML parsing, provenance, lexicon, normalization, exact-hash, duplicate-pair, coverage, count, and budget checks.
 10. Run `prompt-set-qa`.
 11. Record Gate 3 core/aided/campaign partitions and disputed QA decisions while blind to baseline visibility.
-12. Define the sentinel variance pilot.
+12. Define the sentinel variance pilot. See [Run a requested pilot or baseline](#run-a-requested-pilot-or-baseline) if the user wants live pilot observations.
 13. Run `ai-visibility-panel-design`.
 14. Record Gate 4 weights, limitations, cadence, claims, and version.
+15. If the user requests a live baseline, run it on the approved panel.
 
 When a human is unavailable, continue with `approval_status: pending`, keep unsupported cells rotating/quarantined, use honest equal weights, and label the panel `provisional_directional`. Every gate must be resumable from artifacts.
+
+## Run a requested pilot or baseline
+
+Follow `skills/AI-ANSWER-CAPTURE.md` when collecting live answers. For a sentinel pilot, fix the pilot prompts and run configuration after Gate 3. Use the results to estimate variance. For a baseline, freeze the panel at Gate 4 before collecting answers. Keep observed visibility out of prompt selection and weighting.
+
+Before either Medialyst lane, show the maximum as `prompts × engines × repetitions` credits and apply the shared explicit-approval rule. Where eligibility, locale, or repetitions vary, show the subtotal for each group of eligible combinations and sum them for the maximum. Use the exact approved prompt variants.
+
+Treat a capture lane as unavailable for a planned observation when it cannot match the approved configuration. For example, a developer API response cannot fill a consumer-app observation. Record the capture lane for each answer alongside the measurement lane and actual configuration in the run manifest. Report missing observations and keep the partial results.
 
 ## Blinding
 

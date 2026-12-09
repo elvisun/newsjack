@@ -67,6 +67,10 @@ const HOSTED_DOCTRINE_FILES = Object.freeze([
     sourcePath: "WHY-NOT-SPAM.md",
     sourceReference: "skills/WHY-NOT-SPAM.md",
   }),
+  Object.freeze({
+    sourcePath: "AI-ANSWER-CAPTURE.md",
+    sourceReference: "skills/AI-ANSWER-CAPTURE.md",
+  }),
 ]);
 const DEFAULT_PROMPTS = [
   "Find current newsjacking opportunities for my company.",
