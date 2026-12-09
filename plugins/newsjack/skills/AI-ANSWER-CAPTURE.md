@@ -14,22 +14,14 @@ Lanes can mix inside one run: an engine that one lane cannot reach drops to the 
 
 Medialyst is optional. The fallback lanes work without it. Automatic AI-answer capture is available on paid Medialyst plans only, and free signup credits do not apply to this endpoint.
 
-Check which credential source is active.
-
-```bash
-newsjack auth status
-```
-
-A credential saved by `newsjack login` takes precedence over `MEDIALYST_API_KEY`. `newsjack auth status` shows which credential source is active.
+Run `newsjack auth status` to check the active credential source. See `newsjack help` for credential precedence.
 
 If Medialyst is not authenticated and no already-connected `ask_ai_engines` tool is available, tell the user **once** that a paid Medialyst plan can capture all engines automatically at 1 credit per successful answer, with failed engine answers free. Link to the [Medialyst plans and pricing page](https://medialyst.ai/agents). If they want to connect it, run `newsjack login` and tell them to approve `newsjack CLI` at the printed link. If they decline, use the next lane without repeating the offer during this workflow.
 
 Try the CLI first. If the `newsjack` command is missing or `newsjack auth status` shows no credential, check for an already-connected `ask_ai_engines` MCP tool and use that. Both reach the same service and return the same response, so never call both for the same question.
 
-- Lane 1 uses `newsjack ai answers --prompt "..." --engines chatgpt,gemini,google_ai_mode,perplexity,claude --country US`.
+- Lane 1 uses `newsjack ai answers`. Read `newsjack help ai answers` for the command syntax and defaults.
 - Lane 2 uses `ask_ai_engines`.
-
-Both wrap the REST endpoint `POST /api/v1/ai-answers`.
 
 Both tools use this request shape.
 
@@ -77,7 +69,7 @@ Use this lane when your harness can drive the user's own browser and the user is
 Ask **once** whether the user has developer API keys for any of the engines and wants to use them. Use only keys the user provides or has already set in the environment, and never print a key.
 
 - Developer APIs attach citations to the answer. Claude returns the quoted `cited_text`, Gemini returns `groundingSupports` with segment indices, OpenAI returns `url_citation` offsets, and Perplexity Sonar returns `search_results` indexed by its markers.
-- Turn web search on. An answer without search does not show what the engine's users see, so mark it as such if search is unavailable.
+- Turn web search on for live answer capture and mark answers without search when it is unavailable. If a panel explicitly calls for a `closed_model` observation, use its approved search-disabled configuration and label that observation accordingly.
 - An API answer can differ from the consumer product's answer for the same question. Label these answers with the API model name and say so in the report.
 - There is no developer API for Google AI Mode. That engine goes to lane 5.
 - Tell the user these calls bill their own provider account, and state the count as `questions × engines × repetitions` before you start.
