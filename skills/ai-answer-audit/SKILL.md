@@ -23,7 +23,7 @@ Ask for:
 - the brand name
 - the verified facts, written exactly as the user wants them checked
 - optional aliases, similarly named companies, competitors, and country to disambiguate the brand
-- optional engines or run count; otherwise offer the five-engine set below and one run
+- optional engines or run count. Otherwise offer one run on the five engines listed in `skills/AI-ANSWER-CAPTURE.md`.
 
 Number the facts `F1`, `F2`, and so on. Split compound facts into atomic facts while preserving names, numbers, dates, prices, units, negatives, and qualifications verbatim. A fact such as “Pineglass Labs was founded in 2019 in Halifax” becomes two facts unless the user says the combination matters.
 
