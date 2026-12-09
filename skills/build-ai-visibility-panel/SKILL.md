@@ -105,6 +105,8 @@ Before either Medialyst lane, show the maximum as `prompts × engines × repetit
 
 Treat a capture lane as unavailable for a planned observation when it cannot match the approved configuration. For example, a developer API response cannot fill a consumer-app observation. Record the capture lane for each answer alongside the measurement lane and actual configuration in the run manifest. Report missing observations and keep the partial results.
 
+If the paste fallback is needed for repeated runs, list the missing question and engine pairs by run ID and give the total number of missing answers across runs.
+
 ## Blinding
 
 The evidence, ICP, and job stages may see target facts. The unaided prompt generator must not see:

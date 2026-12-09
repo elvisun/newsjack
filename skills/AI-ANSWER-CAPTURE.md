@@ -56,7 +56,7 @@ Never retry a credit-bearing call without renewed approval.
 
 ## Lane 3 — Browser automation
 
-Use this lane when your harness can drive the user's own browser and the user is signed in to the engine. Use “Read an existing answer and its sources” in `citation-foodchain/SKILL.md` to read the rendered answer and sources panel. Preserve first-degree **cited** pages and merely **retrieved** pages as distinct evidence.
+Use this lane when your harness can drive the user's own browser and the user is signed in to the engine. Open the `citation-foodchain` skill and follow “Read an existing answer and its sources” to read the rendered answer and sources panel. Preserve first-degree **cited** pages and merely **retrieved** pages as distinct evidence.
 
 - State the size as `questions × engines` and get the user's approval before you start. This lane runs in their account.
 - Ask one question at a time in a new chat, wait for the full answer, then read the answer text and the sources panel.
@@ -79,7 +79,7 @@ Ask **once** whether the user has developer API keys for any of the engines and 
 
 Do not open with a paste request. First finish processing every answer the earlier lanes reached. Share those results before asking the user to do manual work.
 
-Then list exactly which answers are still missing, as question and engine pairs, and ask the user to paste each one with its sources panel. A public share link is as good as a paste: read it as described in “Read an existing answer and its sources” in `citation-foodchain/SKILL.md`.
+Then list exactly which answers are still missing, as question and engine pairs, and ask the user to paste each one with its sources panel. A public share link is as good as a paste. Use `trace.mjs` as described in “Read an existing answer and its sources” in the `citation-foodchain` skill.
 
 State the size of the ask as `questions × engines`. Offer a smaller first pass before asking for the full set and state what coverage it gives. If the user provides no answers, deliver the results you have and list the missing pairs as not captured. Never fill them with a guess.
 
