@@ -19,6 +19,10 @@ below these notes.
 
 ## Unreleased
 
+### Changed
+
+- AI answer audits, citation traces, and live prompt-panel runs share one capture order. They start with the Medialyst-connected Newsjack CLI, then use the connected MCP tool, the user's signed-in browser, their model API keys, and finally pasted answers. The same credit approval and per-answer provenance rules apply across these workflows.
+
 ## v0.1.26 — 2026-11-25
 
 ### Added

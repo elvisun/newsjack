@@ -76,7 +76,7 @@ Use these starting points, then adapt after the variance pilot:
 | research | 200–400 | 1–2 | pilot-determined |
 | campaign add-on | 24–40 treatment plus 24–40 control | 1–2 | pilot-determined |
 
-Pilot 12–20 diverse sentinels with 6–8 repeats over at least two time blocks. Estimate between-cell, within-cell, variant, day/time, model/surface, and invalid/parser variance. High within-cell correlation favors more unique cells; high run variance favors repeats.
+Plan a pilot of 12–20 diverse sentinels with 6–8 repeats over at least two time blocks. For a live pilot or baseline, hand the approved run configuration to the runner and point to `skills/AI-ANSWER-CAPTURE.md`. Use the returned pilot observations to estimate between-cell, within-cell, variant, day/time, model/surface, and invalid/parser variance. High within-cell correlation favors more unique cells. High run variance favors repeats.
 
 If a subgroup has fewer than 20–30 distinct cells, show counts and responses rather than a percentage leaderboard.
 

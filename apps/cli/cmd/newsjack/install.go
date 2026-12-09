@@ -336,7 +336,7 @@ func copySkillTree(src, dest string, _ installOptions) error {
 }
 
 func installDoctrineFiles(opts installOptions, targetRoot string) error {
-	for _, name := range []string{"ETHICS.md", "WHY-NOT-SPAM.md"} {
+	for _, name := range []string{"ETHICS.md", "WHY-NOT-SPAM.md", "AI-ANSWER-CAPTURE.md"} {
 		src := filepath.Join(opts.Source, "skills", name)
 		if !fileExists(src) {
 			continue

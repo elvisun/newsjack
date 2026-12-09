@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -31,6 +32,18 @@ func TestInstallGeneratesInstructionOnlySkills(t *testing.T) {
 		}
 		if !fileExists(filepath.Join(skillDir, ".newsjack-installed")) {
 			t.Fatalf("marker missing")
+		}
+		const captureGuide = "AI-ANSWER-CAPTURE.md"
+		want, readErr := os.ReadFile(filepath.Join(repo, "skills", captureGuide))
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		got, readErr := os.ReadFile(filepath.Join(codexSkills, captureGuide))
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		if !bytes.Equal(got, want) {
+			t.Fatalf("installed %s differs from the source", captureGuide)
 		}
 		// skill-local scripts must ship with the skill (only folders named "scripts" are skipped)
 		for _, rel := range []string{

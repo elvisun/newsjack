@@ -94,8 +94,12 @@ function createFixtureRepo() {
     "# Why not spam\n\nFollow `skills/WHY-NOT-SPAM.md`.\n",
   );
   writeFileSync(
+    join(pluginRoot, "skills", "AI-ANSWER-CAPTURE.md"),
+    "# AI Answer Capture\n\nUse the capture lanes in order.\n",
+  );
+  writeFileSync(
     join(pluginRoot, "skills", "sample", "SKILL.md"),
-    "---\nname: sample\ndescription: Exercise the sample workflow.\n---\n\nFollow `skills/ETHICS.md` and `skills/WHY-NOT-SPAM.md`.\n",
+    "---\nname: sample\ndescription: Exercise the sample workflow.\n---\n\nFollow `skills/ETHICS.md` and `skills/WHY-NOT-SPAM.md`.\n\nRead `skills/AI-ANSWER-CAPTURE.md` before capturing answers.\n",
   );
   return repoRoot;
 }
@@ -381,9 +385,18 @@ test("builds and validates all OpenAI plugin archive variants", () => {
     );
     assert.equal(existsSync(join(archivedSkills, "ETHICS.md")), false);
     assert.equal(existsSync(join(archivedSkills, "WHY-NOT-SPAM.md")), false);
+    assert.equal(existsSync(join(archivedSkills, "AI-ANSWER-CAPTURE.md")), false);
     assert.match(
       readFileSync(join(archivedSkills, "sample", "SKILL.md"), "utf8"),
       /`references\/ETHICS\.md` and `references\/WHY-NOT-SPAM\.md`/,
+    );
+    assert.match(
+      readFileSync(join(archivedSkills, "sample", "SKILL.md"), "utf8"),
+      /`references\/AI-ANSWER-CAPTURE\.md`/,
+    );
+    assert.deepEqual(
+      readFileSync(join(archivedSkills, "sample", "references", "AI-ANSWER-CAPTURE.md")),
+      readFileSync(join(repoRoot, "plugins", "newsjack", "skills", "AI-ANSWER-CAPTURE.md")),
     );
     assert.match(
       readFileSync(

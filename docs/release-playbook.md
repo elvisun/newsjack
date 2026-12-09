@@ -241,9 +241,9 @@ All three OpenAI archives use the portable Agent Plugins layout documented by
 and marketplace source. The skills-only archive omits MCP configuration; the
 other two differ only in the Medialyst entry in `mcp.json`. OpenAI import ignores
 files directly under `skills/`, so each affected archived skill gets local
-`references/ETHICS.md` and/or `references/WHY-NOT-SPAM.md` copies and its
-archived links are rewritten. The source skills and Claude package are not
-changed. Each archive has one top-level `newsjack/` directory:
+copies of the shared files it references (`ETHICS.md`, `WHY-NOT-SPAM.md`,
+or `AI-ANSWER-CAPTURE.md`). The archive builder rewrites those references to
+the local copies. Each archive has one top-level `newsjack/` directory:
 
 ```text
 newsjack/
@@ -256,6 +256,7 @@ newsjack/
     ├── <skill>/
     │   ├── SKILL.md
     │   └── references/
+    │       ├── AI-ANSWER-CAPTURE.md
     │       ├── ETHICS.md
     │       └── WHY-NOT-SPAM.md
     └── ...
