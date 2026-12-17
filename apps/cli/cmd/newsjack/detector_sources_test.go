@@ -44,6 +44,43 @@ func TestParseFeedPreservesRSSPubDate(t *testing.T) {
 	}
 }
 
+func TestParseFeedPreservesRSSDateVariants(t *testing.T) {
+	cases := []struct {
+		name string
+		date string
+		want string
+	}{
+		{"no weekday four-digit year numeric offset", "16 Sep 2026 13:13:25 +0000", "2026-09-16T13:13:25Z"},
+		{"weekday two-digit year numeric offset", "Wed, 16 Sep 26 13:13:25 +0000", "2026-09-16T13:13:25Z"},
+		{"no weekday two-digit year numeric offset", "16 Sep 26 13:13:25 +0000", "2026-09-16T13:13:25Z"},
+		{"rfc822 without seconds", "16 Sep 26 13:13 +0000", "2026-09-16T13:13:00Z"},
+		{"named zone EST", "Wed, 16 Sep 2026 13:13:25 EST", "2026-09-16T18:13:25Z"},
+		{"named zone PDT", "16 Sep 2026 13:13:25 PDT", "2026-09-16T20:13:25Z"},
+		{"named zone GMT without weekday", "16 Sep 2026 13:13:25 GMT", "2026-09-16T13:13:25Z"},
+		{"named zone GMT two-digit year", "Wed, 16 Sep 26 13:13:25 GMT", "2026-09-16T13:13:25Z"},
+		{"negative numeric offset preserved", "Wed, 16 Sep 2026 13:13:25 -0700", "2026-09-16T20:13:25Z"},
+		{"positive numeric offset preserved", "16 Sep 2026 13:13:25 +0530", "2026-09-16T07:43:25Z"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			xmlText := fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Fixture RSS</title>
+<item><title>Story %s</title><link>https://example.com/story</link><description>Story description.</description><pubDate>%s</pubDate></item>
+</channel></rss>`, tc.name, tc.date)
+			items, err := parseFeed(xmlText, "https://example.com/feed", 10)
+			if err != nil {
+				t.Fatalf("parseFeed error=%v", err)
+			}
+			if len(items) != 1 {
+				t.Fatalf("items=%d, want 1", len(items))
+			}
+			if got := items[0]["published_at"]; got != tc.want {
+				t.Fatalf("pubDate %q published_at=%#v, want %s", tc.date, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestParseFeedPreservesAtomDates(t *testing.T) {
 	xmlText := `<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">

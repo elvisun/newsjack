@@ -459,12 +459,44 @@ func normalizeLooseDate(value string) string {
 	if parsed, err := http.ParseTime(value); err == nil {
 		return parsed.UTC().Format(time.RFC3339Nano)
 	}
-	for _, layout := range []string{time.RFC1123Z, time.RFC1123} {
-		if parsed, err := time.Parse(layout, value); err == nil {
+	candidate := value
+	if fields := strings.Fields(candidate); len(fields) > 0 {
+		if offset, ok := rssNamedZoneOffsets[strings.ToUpper(fields[len(fields)-1])]; ok {
+			fields[len(fields)-1] = zoneOffsetToken(offset)
+			candidate = strings.Join(fields, " ")
+		}
+	}
+	for _, layout := range []string{
+		time.RFC1123Z,
+		"Mon, 02 Jan 06 15:04:05 -0700",
+		"Mon, 02 Jan 06 15:04 -0700",
+		"02 Jan 2006 15:04:05 -0700",
+		"02 Jan 2006 15:04 -0700",
+		"02 Jan 06 15:04:05 -0700",
+		time.RFC822Z,
+	} {
+		if parsed, err := time.Parse(layout, candidate); err == nil {
 			return parsed.UTC().Format(time.RFC3339Nano)
 		}
 	}
 	return value
+}
+
+var rssNamedZoneOffsets = map[string]int{
+	"UT": 0, "UTC": 0, "GMT": 0,
+	"EST": -5 * 60, "EDT": -4 * 60,
+	"CST": -6 * 60, "CDT": -5 * 60,
+	"MST": -7 * 60, "MDT": -6 * 60,
+	"PST": -8 * 60, "PDT": -7 * 60,
+}
+
+func zoneOffsetToken(minutes int) string {
+	sign := "+"
+	if minutes < 0 {
+		sign = "-"
+		minutes = -minutes
+	}
+	return fmt.Sprintf("%s%02d%02d", sign, minutes/60, minutes%60)
 }
 
 func isoZ(t time.Time) string {
