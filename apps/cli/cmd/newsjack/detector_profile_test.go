@@ -181,3 +181,72 @@ func TestProfileFromMapPreservesSupportedSourceForms(t *testing.T) {
 		})
 	}
 }
+
+func TestProfileFromMapPreservesTopLevelMetadataWithNestedProfile(t *testing.T) {
+	mixed := profileFromMap(map[string]any{
+		"company":     "Flat Co",
+		"description": "Top description.",
+		"profile": map[string]any{
+			"description": "Nested description.",
+			"topics":      []any{"coffee supply chain"},
+			"feed_urls":   []any{"https://example.com/feed.xml"},
+		},
+	})
+	if mixed.Company != "Flat Co" || mixed.Description != "Top description." {
+		t.Fatalf("top-level metadata should survive nested unwrapping: %#v", mixed)
+	}
+	if len(mixed.Topics) != 1 || mixed.Topics[0] != "coffee supply chain" || len(mixed.FeedURLs) != 1 {
+		t.Fatalf("nested fields should be parsed alongside top-level metadata: %#v", mixed)
+	}
+	if stringValue(mixed.Raw["company"]) != "Flat Co" || stringValue(mixed.Raw["description"]) != "Top description." {
+		t.Fatalf("raw profile should retain top-level metadata: %#v", mixed.Raw)
+	}
+
+	clientAlias := profileFromMap(map[string]any{
+		"client":  "Top Client Co",
+		"profile": map[string]any{"competitors": []any{"Bean Co"}},
+	})
+	if clientAlias.Company != "Top Client Co" || len(clientAlias.Competitors) != 1 {
+		t.Fatalf("top-level client alias should be retained with nested sources: %#v", clientAlias)
+	}
+
+	precedence := profileFromMap(map[string]any{
+		"company": "Top Co",
+		"profile": map[string]any{
+			"company": "Nested Co",
+			"topics":  []any{"coffee"},
+		},
+	})
+	if precedence.Company != "Top Co" {
+		t.Fatalf("top-level company should win when both levels define it: %q", precedence.Company)
+	}
+	if len(precedence.Topics) != 1 || precedence.Topics[0] != "coffee" {
+		t.Fatalf("nested fields should still parse when company uses top-level precedence: %#v", precedence)
+	}
+
+	nestedOnly := profileFromMap(map[string]any{
+		"profile": map[string]any{
+			"company": "Nested Co",
+			"topics":  []any{"coffee"},
+		},
+	})
+	if nestedOnly.Company != "Nested Co" || len(nestedOnly.Topics) != 1 {
+		t.Fatalf("nested company should be used when top level has none: %#v", nestedOnly)
+	}
+	if nestedOnly.Description != "" {
+		t.Fatalf("description unexpectedly set: %q", nestedOnly.Description)
+	}
+
+	// Nested x_news/x_trends apply when absent at the top level, while top-level wins.
+	configMix := profileFromMap(map[string]any{
+		"x_news": map[string]any{"enabled": false},
+		"profile": map[string]any{
+			"topics":   []any{"coffee"},
+			"x_news":   map[string]any{"enabled": true},
+			"x_trends": map[string]any{"mode": "location"},
+		},
+	})
+	if configMix.XNews["enabled"] != false || configMix.XTrends["mode"] != "location" {
+		t.Fatalf("x_news/x_trends resolution mismatch: x_news=%#v x_trends=%#v", configMix.XNews, configMix.XTrends)
+	}
+}

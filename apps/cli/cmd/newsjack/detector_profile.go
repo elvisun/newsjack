@@ -51,41 +51,61 @@ func profileFromFile(path string) (monitorProfile, error) {
 }
 
 func profileFromMap(payload map[string]any) monitorProfile {
-	selected := profilePayload(payload)
+	nested, _ := payload["profile"].(map[string]any)
 	p := defaultProfile()
-	p.Raw = selected
-	p.Company = firstString(selected["company"], selected["client"])
-	p.Description = stringValue(selected["description"])
-	p.Topics = profileStringListValue(firstValue(selected, "topics", "beats"))
-	p.Competitors = profileStringListValue(selected["competitors"])
-	p.SearchTerms = profileStringListValue(firstValue(selected, "search_terms", "queries"))
-	p.FeedURLs = profileStringListValue(firstValue(selected, "feed_urls", "feeds", "rss_feeds"))
-	p.XNews = dictValue(selected["x_news"], map[string]any{"enabled": true})
-	p.XTrends = dictValue(selected["x_trends"], map[string]any{"mode": "none", "woeids": []any{}, "locations": []any{}})
-	p.Spokespeople = stringListValue(firstValue(selected, "spokespeople", "experts"))
-	p.Standing = stringListValue(firstValue(selected, "standing", "expertise"))
-	p.Exclusions = stringListValue(firstValue(selected, "exclusions", "do_not_newsjack"))
+	p.Raw = profilePayload(payload)
+	p.Company = firstString(payload["company"], payload["client"], nested["company"], nested["client"])
+	p.Description = firstString(payload["description"], nested["description"])
+	p.Topics = profilePickList(profileStringListValue, payload, nested, "topics", "beats")
+	p.Competitors = profilePickList(profileStringListValue, payload, nested, "competitors")
+	p.SearchTerms = profilePickList(profileStringListValue, payload, nested, "search_terms", "queries")
+	p.FeedURLs = profilePickList(profileStringListValue, payload, nested, "feed_urls", "feeds", "rss_feeds")
+	p.XNews = profilePickDict(payload, nested, "x_news", map[string]any{"enabled": true})
+	p.XTrends = profilePickDict(payload, nested, "x_trends", map[string]any{"mode": "none", "woeids": []any{}, "locations": []any{}})
+	p.Spokespeople = profilePickList(stringListValue, payload, nested, "spokespeople", "experts")
+	p.Standing = profilePickList(stringListValue, payload, nested, "standing", "expertise")
+	p.Exclusions = profilePickList(stringListValue, payload, nested, "exclusions", "do_not_newsjack")
 	return p
 }
 
-// profilePayload unwraps the skill envelope's top-level "profile" object when
-// no usable flat profile fields are set at the top level.
+// profilePayload returns the effective profile map, preserving top-level
+// metadata while filling missing fields from a nested skill-envelope "profile"
+// object. Top-level values win when both levels define the same key.
 func profilePayload(payload map[string]any) map[string]any {
 	nested, ok := payload["profile"].(map[string]any)
 	if !ok {
 		return payload
 	}
-	if hasUsableProfileSources(payload) {
-		return payload
+	merged := make(map[string]any, len(payload)+len(nested))
+	for k, v := range payload {
+		if k != "profile" {
+			merged[k] = v
+		}
 	}
-	return nested
+	for k, v := range nested {
+		current, exists := merged[k]
+		if !exists || current == nil || stringValue(current) == "" {
+			merged[k] = v
+		}
+	}
+	return merged
 }
 
-func hasUsableProfileSources(payload map[string]any) bool {
-	return len(profileStringListValue(firstValue(payload, "topics", "beats"))) > 0 ||
-		len(profileStringListValue(payload["competitors"])) > 0 ||
-		len(profileStringListValue(firstValue(payload, "search_terms", "queries"))) > 0 ||
-		len(profileStringListValue(firstValue(payload, "feed_urls", "feeds", "rss_feeds"))) > 0
+func profilePickList(parse func(any) []string, top, nested map[string]any, keys ...string) []string {
+	if values := parse(firstValue(top, keys...)); len(values) > 0 {
+		return values
+	}
+	return parse(firstValue(nested, keys...))
+}
+
+func profilePickDict(top, nested map[string]any, key string, def map[string]any) map[string]any {
+	if m, ok := top[key].(map[string]any); ok {
+		return dictValue(m, def)
+	}
+	if m, ok := nested[key].(map[string]any); ok {
+		return dictValue(m, def)
+	}
+	return dictValue(nil, def)
 }
 
 // profileStringListValue accepts only strings and lists of strings; booleans

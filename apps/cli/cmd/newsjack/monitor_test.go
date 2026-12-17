@@ -884,3 +884,115 @@ func TestMonitorInitUnwrapsSkillProfileEnvelopeAndRejectsUnusableProfiles(t *tes
 		}
 	})
 }
+
+func TestMonitorSetupAliasValidatesProfiles(t *testing.T) {
+	repo := repoRootForTest(t)
+	home := t.TempDir()
+	dir := t.TempDir()
+	writeProfile := func(name, body string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	withTempEnv(t, map[string]string{
+		"HOME":                    home,
+		"NEWSJACK_HOME":           "",
+		"NEWSJACK_ROOT":           repo,
+		"NEWSJACK_NO_AUTO_UPDATE": "1",
+		"NEWSJACK_IGNORE_DOTENV":  "1",
+	}, func() {
+		for _, tc := range []struct {
+			name string
+			body string
+		}{
+			{"nested-unusable", `{"profile":{"company":"Broken Co","topics":false,"feed_urls":false}}`},
+			{"flat-unusable", `{"company":"Broken Flat","topics":[],"feed_urls":false}`},
+		} {
+			path := writeProfile(tc.name+".json", tc.body)
+			slug := "setup-" + tc.name
+			var out, errBuf bytes.Buffer
+			code := runCLI([]string{"monitor", "setup", slug, "--profile", path}, &out, &errBuf)
+			if code == 0 {
+				t.Fatalf("monitor setup should reject unusable profile %s", tc.body)
+			}
+			if !strings.Contains(errBuf.String(), "no usable topics") {
+				t.Fatalf("monitor setup error should explain missing fields: %s", errBuf.String())
+			}
+			for _, artifact := range []string{
+				filepath.Join(home, ".newsjack", "monitors", slug),
+				filepath.Join(home, ".newsjack", "monitors", slug, "profile.json"),
+				filepath.Join(home, ".newsjack", "monitors", slug, "brief.md"),
+			} {
+				if _, err := os.Stat(artifact); !os.IsNotExist(err) {
+					t.Fatalf("monitor setup should not create %s for unusable profile (stat err=%v)", artifact, err)
+				}
+			}
+		}
+
+		validCases := []struct {
+			name        string
+			args        []string
+			body        string
+			wantSlug    string
+			wantCompany string
+			wantTopic   string
+		}{
+			{
+				name:        "nested",
+				args:        []string{"monitor", "setup", "setup-nested"},
+				body:        `{"profile":{"company":"Nested Co","topics":["local search"],"feed_urls":["https://example.com/feed.xml"]}}`,
+				wantSlug:    "setup-nested",
+				wantCompany: "Nested Co",
+				wantTopic:   "local search",
+			},
+			{
+				name:        "flat",
+				args:        []string{"monitor", "setup", "setup-flat"},
+				body:        `{"company":"Flat Co","topics":["coffee supply chain"],"feed_urls":["https://example.com/feed.xml"]}`,
+				wantSlug:    "setup-flat",
+				wantCompany: "Flat Co",
+				wantTopic:   "coffee supply chain",
+			},
+			{
+				name:        "mixed top-level company",
+				args:        []string{"monitor", "setup"},
+				body:        `{"company":"Top Co","profile":{"topics":["small business"],"feed_urls":["https://example.com/feed.xml"]}}`,
+				wantSlug:    "top-co",
+				wantCompany: "Top Co",
+				wantTopic:   "small business",
+			},
+		}
+		for _, tc := range validCases {
+			path := writeProfile(tc.name+"-valid.json", tc.body)
+			args := append(append([]string{}, tc.args...), "--profile", path)
+			var out, errBuf bytes.Buffer
+			code := runCLI(args, &out, &errBuf)
+			if code != 0 {
+				t.Fatalf("monitor setup %s code=%d stderr=%s", tc.name, code, errBuf.String())
+			}
+			var payload map[string]any
+			if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
+				t.Fatalf("monitor setup %s invalid JSON: %v", tc.name, err)
+			}
+			if stringValue(payload["slug"]) != tc.wantSlug {
+				t.Fatalf("monitor setup %s slug=%q, want %q", tc.name, stringValue(payload["slug"]), tc.wantSlug)
+			}
+			profilePath := stringValue(payload["profile_path"])
+			if !fileExists(profilePath) {
+				t.Fatalf("monitor setup %s did not write profile: %s", tc.name, profilePath)
+			}
+			if briefPath := stringValue(payload["brief_path"]); !fileExists(briefPath) {
+				t.Fatalf("monitor setup %s did not write brief: %s", tc.name, briefPath)
+			}
+			profile, err := profileFromFile(profilePath)
+			if err != nil {
+				t.Fatalf("monitor setup %s saved profile unreadable: %v", tc.name, err)
+			}
+			if profile.Company != tc.wantCompany || len(profile.Topics) != 1 || profile.Topics[0] != tc.wantTopic {
+				t.Fatalf("monitor setup %s saved profile mismatch: %#v", tc.name, profile)
+			}
+		}
+	})
+}
