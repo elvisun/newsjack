@@ -546,6 +546,23 @@ func coarseDecisionFromAnswers(signal coarseSignal, answers map[string]any) map[
 		rules = append(rules, "decision_normalized")
 	}
 	reason := reasonAns.Choice
+	isNews, hasIsNews := coarseNoul(answers, "is_news")
+	bridge, hasBridge := coarseNoul(answers, "profile_bridge")
+	promo, hasPromo := coarseNoul(answers, "promotional")
+	safety, hasSafety := coarseNoul(answers, "safety_risk")
+
+	bridged := len(signal.ProfileMatches) > 0 || (hasBridge && bridge >= coarseBridgeThreshold)
+	applyBridgeFloor := func() {
+		// The profile-match guard only blocks no_profile_bridge/major_news_no_bridge
+		// rejects; clear keyword collisions, non-news, and other junk reasons stay rejected.
+		if bridged && decision == "reject" && (reason == "no_profile_bridge" || reason == "major_news_no_bridge") {
+			decision = "monitor_only"
+			reason = "plausible_client_bridge"
+			rules = append(rules, "profile_bridge_floor")
+		}
+	}
+	// Check Jev's raw reason before reason normalization can replace major_news_no_bridge.
+	applyBridgeFloor()
 	if allowed := coarseReasonsFor(decision); !allowed[reason] {
 		if top := coarseTopChoice(reasonAns.Probabilities, allowed); top != "" {
 			reason = top
@@ -554,20 +571,8 @@ func coarseDecisionFromAnswers(signal coarseSignal, answers map[string]any) map[
 		}
 		rules = append(rules, "reason_consistency")
 	}
-
-	isNews, hasIsNews := coarseNoul(answers, "is_news")
-	bridge, hasBridge := coarseNoul(answers, "profile_bridge")
-	promo, hasPromo := coarseNoul(answers, "promotional")
-	safety, hasSafety := coarseNoul(answers, "safety_risk")
-
-	bridged := len(signal.ProfileMatches) > 0 || (hasBridge && bridge >= coarseBridgeThreshold)
-	// The profile-match guard only blocks a no_profile_bridge reject; clear
-	// keyword collisions, non-news, and other junk reasons stay rejected.
-	if bridged && decision == "reject" && (reason == "no_profile_bridge" || reason == "major_news_no_bridge") {
-		decision = "monitor_only"
-		reason = "plausible_client_bridge"
-		rules = append(rules, "profile_bridge_floor")
-	}
+	// Normalization can also select no_profile_bridge for an inconsistent raw reject reason.
+	applyBridgeFloor()
 	if hasSafety && safety >= coarseSafetyThreshold {
 		reason = "safety_risk"
 		if decision == "keep" {

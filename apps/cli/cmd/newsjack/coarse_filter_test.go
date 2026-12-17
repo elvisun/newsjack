@@ -375,6 +375,23 @@ func TestCoarsePostRules(t *testing.T) {
 		{"keep with junk reason", plain, answers("keep", 0.9, "keyword_collision", nil), "keep", "relevant_news", "medium", []string{"reason_consistency"}},
 		{"bridge noul floors reject", plain, answers("reject", 0.9, "no_profile_bridge", map[string]float64{"profile_bridge": 0.6}), "monitor_only", "plausible_client_bridge", "medium", []string{"profile_bridge_floor"}},
 		{"profile match floors no_profile_bridge reject", coarseSignal{ID: "x", ProfileMatches: []string{"Manus"}}, answers("reject", 0.9, "no_profile_bridge", map[string]float64{"profile_bridge": 0.1}), "monitor_only", "plausible_client_bridge", "medium", []string{"profile_bridge_floor"}},
+		{"profile match floors raw major_news_no_bridge reject", coarseSignal{ID: "x", ProfileMatches: []string{"delegation"}}, map[string]any{
+			"decision":       choiceAnswer("reject", 0.9, map[string]float64{"reject": 0.9, "monitor_only": 0.08, "keep": 0.02}),
+			"reason":         choiceAnswer("major_news_no_bridge", 0.8, map[string]float64{"major_news_no_bridge": 0.8, "off_beat": 0.1}),
+			"profile_bridge": noulAnswer(0.2),
+			"is_news":        noulAnswer(0.9),
+		}, "monitor_only", "plausible_client_bridge", "medium", []string{"profile_bridge_floor"}},
+		{"unmatched raw major_news_no_bridge reject normalizes to off_beat", plain, map[string]any{
+			"decision":       choiceAnswer("reject", 0.9, map[string]float64{"reject": 0.9, "monitor_only": 0.08, "keep": 0.02}),
+			"reason":         choiceAnswer("major_news_no_bridge", 0.8, map[string]float64{"major_news_no_bridge": 0.8, "off_beat": 0.1}),
+			"profile_bridge": noulAnswer(0.2),
+			"is_news":        noulAnswer(0.9),
+		}, "reject", "off_beat", "medium", []string{"reason_consistency"}},
+		{"monitor_only major_news_no_bridge is not floored", coarseSignal{ID: "x", ProfileMatches: []string{"delegation"}}, answers("monitor_only", 0.9, "major_news_no_bridge", map[string]float64{"profile_bridge": 0.8}), "monitor_only", "major_news_no_bridge", "high", nil},
+		{"normalized no_profile_bridge reject still floors with profile match", coarseSignal{ID: "x", ProfileMatches: []string{"Manus"}}, map[string]any{
+			"decision": choiceAnswer("reject", 0.9, map[string]float64{"reject": 0.9, "monitor_only": 0.08, "keep": 0.02}),
+			"reason":   choiceAnswer("relevant_news", 0.5, map[string]float64{"relevant_news": 0.5, "no_profile_bridge": 0.4, "off_beat": 0.1}),
+		}, "monitor_only", "plausible_client_bridge", "medium", []string{"reason_consistency", "profile_bridge_floor"}},
 		{"no_profile_bridge reject passes without bridge", plain, answers("reject", 0.9, "no_profile_bridge", map[string]float64{"profile_bridge": 0.2}), "reject", "no_profile_bridge", "high", nil},
 		{"keyword collision reject ignores profile match", coarseSignal{ID: "x", ProfileMatches: []string{"Manus"}}, answers("reject", 0.9, "keyword_collision", map[string]float64{"profile_bridge": 0.8}), "reject", "keyword_collision", "high", nil},
 		{"not_news reject ignores typed bridge", plain, answers("reject", 0.9, "not_news", map[string]float64{"profile_bridge": 0.9}), "reject", "not_news", "high", nil},
@@ -409,6 +426,29 @@ func TestCoarsePostRules(t *testing.T) {
 				t.Fatalf("decision must disclose the engine: %#v", got)
 			}
 		})
+	}
+}
+
+func TestCoarseMajorNewsNoBridgeRejectWithProfileMatchFloors(t *testing.T) {
+	signal := coarseSignalFromMap(coarseTestSignal("delegation", "Council delegation visits port", map[string]any{
+		"features": map[string]any{"profile_matches": []any{"delegation"}},
+	}))
+	if band := stringValue(valueOrEmptyMap(valueOrEmptyMap(signal.State["story_size"]))["band"]); band != "moderate" {
+		t.Fatalf("fixture story_size band=%q, want moderate", band)
+	}
+	decision := coarseDecisionFromAnswers(signal, map[string]any{
+		"decision":       choiceAnswer("reject", 0.9, map[string]float64{"reject": 0.9, "monitor_only": 0.08, "keep": 0.02}),
+		"reason":         choiceAnswer("major_news_no_bridge", 0.8, map[string]float64{"major_news_no_bridge": 0.8, "off_beat": 0.1}),
+		"is_news":        noulAnswer(0.9),
+		"profile_bridge": noulAnswer(0.2),
+		"promotional":    noulAnswer(0.1),
+		"safety_risk":    noulAnswer(0.01),
+	})
+	if decision["decision"] != "monitor_only" || decision["reason"] != "plausible_client_bridge" || decision["confidence"] != "medium" {
+		t.Fatalf("profile-matched major_news_no_bridge reject should floor: %#v", decision)
+	}
+	if rules := toStringSlice(decision["post_rules"]); len(rules) != 1 || rules[0] != "profile_bridge_floor" {
+		t.Fatalf("post_rules=%v, want [profile_bridge_floor]", rules)
 	}
 }
 
