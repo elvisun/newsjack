@@ -846,10 +846,23 @@ func TestMonitorInitUnwrapsSkillProfileEnvelopeAndRejectsUnusableProfiles(t *tes
 			t.Fatalf("feed-only nested profile should be accepted: code=%d stderr=%s", code, errBuf.String())
 		}
 
+		feedOnlyStringPath := filepath.Join(dir, "feed-only-string.json")
+		if err := os.WriteFile(feedOnlyStringPath, []byte(`{"profile":{"company":"Feed String","feed_urls":"https://example.com/feed.xml"}}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out.Reset()
+		errBuf.Reset()
+		if code := runCLI([]string{"monitor", "init", "feed-only-string", "--profile", feedOnlyStringPath}, &out, &errBuf); code != 0 {
+			t.Fatalf("string feed_urls nested profile should be accepted: code=%d stderr=%s", code, errBuf.String())
+		}
+
 		for i, invalid := range []string{
 			`{"brief_draft":{"audience":"Owner"},"run_commands":{}}`,
 			`{"profile":"not-an-object"}`,
 			`{"profile":{"company":"Empty Co","topics":[]}}`,
+			`{"profile":{"feed_urls":false}}`,
+			`{"profile":{"topics":true,"competitors":12}}`,
+			`{"feed_urls":false}`,
 		} {
 			invalidPath := filepath.Join(dir, "invalid-"+string(rune('a'+i))+".json")
 			if err := os.WriteFile(invalidPath, []byte(invalid), 0o644); err != nil {

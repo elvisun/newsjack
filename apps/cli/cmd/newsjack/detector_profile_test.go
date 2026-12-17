@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestProfileFromMapUnwrapsSkillEnvelope(t *testing.T) {
 	payload := map[string]any{
@@ -78,5 +81,103 @@ func TestProfileFromMapSupportsFlatAndMissingProfiles(t *testing.T) {
 		if profile.hasUsableSources() {
 			t.Fatalf("payload %#v should have no usable sources: %#v", payload, profile)
 		}
+	}
+}
+
+func TestProfileFromMapRejectsMalformedSourceValues(t *testing.T) {
+	cases := []struct {
+		name    string
+		payload map[string]any
+	}{
+		{"nested feed_urls boolean", map[string]any{"profile": map[string]any{"feed_urls": false}}},
+		{"nested topics number", map[string]any{"profile": map[string]any{"topics": 12}}},
+		{"nested competitors boolean", map[string]any{"profile": map[string]any{"competitors": true}}},
+		{"nested search_terms number", map[string]any{"profile": map[string]any{"search_terms": 2.5}}},
+		{"flat feed_urls boolean", map[string]any{"feed_urls": false}},
+		{"flat all malformed", map[string]any{"topics": 1, "competitors": true, "search_terms": 2.5, "feed_urls": false}},
+		{"alias beats boolean", map[string]any{"profile": map[string]any{"beats": false}}},
+		{"alias queries number", map[string]any{"profile": map[string]any{"queries": 9}}},
+		{"alias feeds boolean", map[string]any{"profile": map[string]any{"feeds": true}}},
+		{"alias rss_feeds number", map[string]any{"profile": map[string]any{"rss_feeds": 0}}},
+		{"list containing boolean", map[string]any{"profile": map[string]any{"topics": []any{"local search", false}}}},
+		{"list containing number", map[string]any{"profile": map[string]any{"feed_urls": []any{"https://example.com/feed.xml", 7}}}},
+		{"list containing object", map[string]any{"profile": map[string]any{"competitors": []any{map[string]any{"name": "BrightLocal"}}}}},
+		{"flat list containing boolean", map[string]any{"search_terms": []any{true}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			profile := profileFromMap(tc.payload)
+			if profile.hasUsableSources() {
+				t.Fatalf("payload %#v should be unusable, got %#v", tc.payload, profile)
+			}
+			if len(profile.Topics) != 0 || len(profile.Competitors) != 0 || len(profile.SearchTerms) != 0 || len(profile.FeedURLs) != 0 {
+				t.Fatalf("malformed source values should not be coerced: %#v", profile)
+			}
+		})
+	}
+}
+
+func TestProfileFromMapPreservesSupportedSourceForms(t *testing.T) {
+	cases := []struct {
+		name        string
+		payload     map[string]any
+		topics      []string
+		competitors []string
+		searchTerms []string
+		feedURLs    []string
+	}{
+		{
+			name:     "nested feed-only string",
+			payload:  map[string]any{"profile": map[string]any{"feed_urls": "https://example.com/feed.xml"}},
+			feedURLs: []string{"https://example.com/feed.xml"},
+		},
+		{
+			name:     "nested feed-only list",
+			payload:  map[string]any{"profile": map[string]any{"feed_urls": []any{"https://example.com/feed.xml"}}},
+			feedURLs: []string{"https://example.com/feed.xml"},
+		},
+		{
+			name:    "flat comma-separated topics string",
+			payload: map[string]any{"topics": "local search, small business"},
+			topics:  []string{"local search", "small business"},
+		},
+		{
+			name: "flat valid alias strings",
+			payload: map[string]any{
+				"beats":       "coffee supply chain",
+				"competitors": "Bean Co",
+				"queries":     "coffee, tea",
+				"feeds":       "https://example.com/flat.xml",
+			},
+			topics:      []string{"coffee supply chain"},
+			competitors: []string{"Bean Co"},
+			searchTerms: []string{"coffee", "tea"},
+			feedURLs:    []string{"https://example.com/flat.xml"},
+		},
+		{
+			name: "malformed topics ignored beside valid feed",
+			payload: map[string]any{"profile": map[string]any{
+				"topics":    false,
+				"feed_urls": []any{"https://example.com/feed.xml"},
+			}},
+			feedURLs: []string{"https://example.com/feed.xml"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			profile := profileFromMap(tc.payload)
+			if !profile.hasUsableSources() {
+				t.Fatalf("payload %#v should be usable: %#v", tc.payload, profile)
+			}
+			check := func(field string, got, want []string) {
+				if strings.Join(got, "|") != strings.Join(want, "|") {
+					t.Fatalf("%s=%v, want %v", field, got, want)
+				}
+			}
+			check("topics", profile.Topics, tc.topics)
+			check("competitors", profile.Competitors, tc.competitors)
+			check("search_terms", profile.SearchTerms, tc.searchTerms)
+			check("feed_urls", profile.FeedURLs, tc.feedURLs)
+		})
 	}
 }

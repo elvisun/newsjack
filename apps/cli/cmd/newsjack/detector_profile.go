@@ -56,10 +56,10 @@ func profileFromMap(payload map[string]any) monitorProfile {
 	p.Raw = selected
 	p.Company = firstString(selected["company"], selected["client"])
 	p.Description = stringValue(selected["description"])
-	p.Topics = stringListValue(firstValue(selected, "topics", "beats"))
-	p.Competitors = stringListValue(selected["competitors"])
-	p.SearchTerms = stringListValue(firstValue(selected, "search_terms", "queries"))
-	p.FeedURLs = stringListValue(firstValue(selected, "feed_urls", "feeds", "rss_feeds"))
+	p.Topics = profileStringListValue(firstValue(selected, "topics", "beats"))
+	p.Competitors = profileStringListValue(selected["competitors"])
+	p.SearchTerms = profileStringListValue(firstValue(selected, "search_terms", "queries"))
+	p.FeedURLs = profileStringListValue(firstValue(selected, "feed_urls", "feeds", "rss_feeds"))
 	p.XNews = dictValue(selected["x_news"], map[string]any{"enabled": true})
 	p.XTrends = dictValue(selected["x_trends"], map[string]any{"mode": "none", "woeids": []any{}, "locations": []any{}})
 	p.Spokespeople = stringListValue(firstValue(selected, "spokespeople", "experts"))
@@ -69,18 +69,41 @@ func profileFromMap(payload map[string]any) monitorProfile {
 }
 
 // profilePayload unwraps the skill envelope's top-level "profile" object when
-// no flat profile fields are set at the top level.
+// no usable flat profile fields are set at the top level.
 func profilePayload(payload map[string]any) map[string]any {
 	nested, ok := payload["profile"].(map[string]any)
 	if !ok {
 		return payload
 	}
-	for _, key := range []string{"topics", "beats", "competitors", "search_terms", "queries", "feed_urls", "feeds", "rss_feeds"} {
-		if len(stringListValue(payload[key])) > 0 {
-			return payload
-		}
+	if hasUsableProfileSources(payload) {
+		return payload
 	}
 	return nested
+}
+
+func hasUsableProfileSources(payload map[string]any) bool {
+	return len(profileStringListValue(firstValue(payload, "topics", "beats"))) > 0 ||
+		len(profileStringListValue(payload["competitors"])) > 0 ||
+		len(profileStringListValue(firstValue(payload, "search_terms", "queries"))) > 0 ||
+		len(profileStringListValue(firstValue(payload, "feed_urls", "feeds", "rss_feeds"))) > 0
+}
+
+// profileStringListValue accepts only strings and lists of strings; booleans
+// and numbers are rejected instead of being coerced into source values.
+func profileStringListValue(v any) []string {
+	switch x := v.(type) {
+	case nil, string, []string:
+		return stringListValue(v)
+	case []any:
+		for _, item := range x {
+			if _, ok := item.(string); !ok {
+				return emptyStrings()
+			}
+		}
+		return stringListValue(x)
+	default:
+		return emptyStrings()
+	}
 }
 
 func (p monitorProfile) hasUsableSources() bool {
