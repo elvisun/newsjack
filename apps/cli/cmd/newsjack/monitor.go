@@ -958,6 +958,9 @@ func cmdMonitorInit(args []string, stdout, stderr io.Writer) int {
 		return fail(stderr, err)
 	}
 	profile := profileFromMap(payload)
+	if !profile.hasUsableSources() {
+		return fail(stderr, errors.New(`profile has no usable topics, competitors, search_terms, or feed_urls; expected these fields at the top level or inside a top-level "profile" object`))
+	}
 	slug := ""
 	if fs.NArg() > 0 {
 		slug = fs.Arg(0)

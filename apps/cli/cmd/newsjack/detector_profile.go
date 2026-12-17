@@ -51,20 +51,40 @@ func profileFromFile(path string) (monitorProfile, error) {
 }
 
 func profileFromMap(payload map[string]any) monitorProfile {
+	selected := profilePayload(payload)
 	p := defaultProfile()
-	p.Raw = payload
-	p.Company = firstString(payload["company"], payload["client"])
-	p.Description = stringValue(payload["description"])
-	p.Topics = stringListValue(firstValue(payload, "topics", "beats"))
-	p.Competitors = stringListValue(payload["competitors"])
-	p.SearchTerms = stringListValue(firstValue(payload, "search_terms", "queries"))
-	p.FeedURLs = stringListValue(firstValue(payload, "feed_urls", "feeds", "rss_feeds"))
-	p.XNews = dictValue(payload["x_news"], map[string]any{"enabled": true})
-	p.XTrends = dictValue(payload["x_trends"], map[string]any{"mode": "none", "woeids": []any{}, "locations": []any{}})
-	p.Spokespeople = stringListValue(firstValue(payload, "spokespeople", "experts"))
-	p.Standing = stringListValue(firstValue(payload, "standing", "expertise"))
-	p.Exclusions = stringListValue(firstValue(payload, "exclusions", "do_not_newsjack"))
+	p.Raw = selected
+	p.Company = firstString(selected["company"], selected["client"])
+	p.Description = stringValue(selected["description"])
+	p.Topics = stringListValue(firstValue(selected, "topics", "beats"))
+	p.Competitors = stringListValue(selected["competitors"])
+	p.SearchTerms = stringListValue(firstValue(selected, "search_terms", "queries"))
+	p.FeedURLs = stringListValue(firstValue(selected, "feed_urls", "feeds", "rss_feeds"))
+	p.XNews = dictValue(selected["x_news"], map[string]any{"enabled": true})
+	p.XTrends = dictValue(selected["x_trends"], map[string]any{"mode": "none", "woeids": []any{}, "locations": []any{}})
+	p.Spokespeople = stringListValue(firstValue(selected, "spokespeople", "experts"))
+	p.Standing = stringListValue(firstValue(selected, "standing", "expertise"))
+	p.Exclusions = stringListValue(firstValue(selected, "exclusions", "do_not_newsjack"))
 	return p
+}
+
+// profilePayload unwraps the skill envelope's top-level "profile" object when
+// no flat profile fields are set at the top level.
+func profilePayload(payload map[string]any) map[string]any {
+	nested, ok := payload["profile"].(map[string]any)
+	if !ok {
+		return payload
+	}
+	for _, key := range []string{"topics", "beats", "competitors", "search_terms", "queries", "feed_urls", "feeds", "rss_feeds"} {
+		if len(stringListValue(payload[key])) > 0 {
+			return payload
+		}
+	}
+	return nested
+}
+
+func (p monitorProfile) hasUsableSources() bool {
+	return len(p.Topics) > 0 || len(p.Competitors) > 0 || len(p.SearchTerms) > 0 || len(p.FeedURLs) > 0
 }
 
 func (p monitorProfile) queryTerms() []string {

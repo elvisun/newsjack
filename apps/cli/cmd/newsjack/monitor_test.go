@@ -767,3 +767,107 @@ func TestSetupPrintsContinuationPromptWhenAgentLaunchFails(t *testing.T) {
 		}
 	})
 }
+
+func TestMonitorInitUnwrapsSkillProfileEnvelopeAndRejectsUnusableProfiles(t *testing.T) {
+	repo := repoRootForTest(t)
+	home := t.TempDir()
+	dir := t.TempDir()
+	nestedPath := filepath.Join(dir, "profile.acme.json")
+	nested := `{
+  "brief_draft": {"audience": "Local business owners"},
+  "profile": {
+    "company": "Acme Local",
+    "topics": ["local search", "small business"],
+    "competitors": ["BrightLocal"],
+    "search_terms": ["local search"],
+    "feed_urls": ["https://example.com/feed.xml"],
+    "x_news": {"enabled": true},
+    "x_trends": {"mode": "none", "woeids": [], "locations": []}
+  },
+  "feed_rationale": [{"feed": "https://example.com/feed.xml", "why": "Fixture"}],
+  "run_commands": {"profile_relevance": "newsjack detector run --profile profile.json --save"},
+  "missing_inputs": []
+}`
+	if err := os.WriteFile(nestedPath, []byte(nested), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	withTempEnv(t, map[string]string{
+		"HOME":                    home,
+		"NEWSJACK_HOME":           "",
+		"NEWSJACK_ROOT":           repo,
+		"NEWSJACK_NO_AUTO_UPDATE": "1",
+		"NEWSJACK_IGNORE_DOTENV":  "1",
+	}, func() {
+		var out, errBuf bytes.Buffer
+		code := runCLI([]string{"monitor", "init", "acme", "--profile", nestedPath}, &out, &errBuf)
+		if code != 0 {
+			t.Fatalf("monitor init nested profile code=%d stderr=%s", code, errBuf.String())
+		}
+		var initPayload map[string]any
+		if json.Unmarshal(out.Bytes(), &initPayload) != nil || initPayload["slug"] != "acme" {
+			t.Fatalf("unexpected init output: %s", out.String())
+		}
+		savedPath := stringValue(initPayload["profile_path"])
+		saved, err := readJSONMap(savedPath)
+		if err != nil {
+			t.Fatalf("saved profile unreadable: %v", err)
+		}
+		if stringValue(valueOrEmptyMap(saved["profile"])["company"]) != "Acme Local" {
+			t.Fatalf("saved profile should preserve the skill envelope: %#v", saved)
+		}
+
+		out.Reset()
+		errBuf.Reset()
+		code = runCLI([]string{"monitor", "test", "acme", "--mock", "--limit", "2"}, &out, &errBuf)
+		if code != 0 {
+			t.Fatalf("monitor test nested profile code=%d stderr=%s", code, errBuf.String())
+		}
+		var testPayload map[string]any
+		if json.Unmarshal(out.Bytes(), &testPayload) != nil {
+			t.Fatalf("invalid monitor test JSON: %s", out.String())
+		}
+		candidates, err := readJSONMap(stringValue(testPayload["candidates"]))
+		if err != nil {
+			t.Fatalf("candidates artifact unreadable: %v", err)
+		}
+		monitor := valueOrEmptyMap(candidates["monitor"])
+		profile := valueOrEmptyMap(monitor["profile"])
+		if profile["company"] != "Acme Local" || len(toStringSlice(profile["topics"])) != 2 || len(toStringSlice(profile["feed_urls"])) != 1 {
+			t.Fatalf("nested profile did not load into detector run: %#v", profile)
+		}
+
+		feedOnlyPath := filepath.Join(dir, "feed-only.json")
+		if err := os.WriteFile(feedOnlyPath, []byte(`{"profile":{"company":"Feed Only","feed_urls":["https://example.com/feed.xml"]}}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out.Reset()
+		errBuf.Reset()
+		if code := runCLI([]string{"monitor", "init", "feed-only", "--profile", feedOnlyPath}, &out, &errBuf); code != 0 {
+			t.Fatalf("feed-only nested profile should be accepted: code=%d stderr=%s", code, errBuf.String())
+		}
+
+		for i, invalid := range []string{
+			`{"brief_draft":{"audience":"Owner"},"run_commands":{}}`,
+			`{"profile":"not-an-object"}`,
+			`{"profile":{"company":"Empty Co","topics":[]}}`,
+		} {
+			invalidPath := filepath.Join(dir, "invalid-"+string(rune('a'+i))+".json")
+			if err := os.WriteFile(invalidPath, []byte(invalid), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			slug := "bad-" + string(rune('a'+i))
+			out.Reset()
+			errBuf.Reset()
+			code := runCLI([]string{"monitor", "init", slug, "--profile", invalidPath}, &out, &errBuf)
+			if code == 0 {
+				t.Fatalf("unusable profile %s should fail init", invalid)
+			}
+			if !strings.Contains(errBuf.String(), "no usable topics") {
+				t.Fatalf("unusable profile error should explain the missing fields: %s", errBuf.String())
+			}
+			if fileExists(filepath.Join(home, ".newsjack", "monitors", slug, "profile.json")) {
+				t.Fatalf("unusable profile should not create a monitor: %s", slug)
+			}
+		}
+	})
+}
