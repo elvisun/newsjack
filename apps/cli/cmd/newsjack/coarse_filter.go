@@ -561,11 +561,11 @@ func coarseDecisionFromAnswers(signal coarseSignal, answers map[string]any) map[
 	safety, hasSafety := coarseNoul(answers, "safety_risk")
 
 	bridged := len(signal.ProfileMatches) > 0 || (hasBridge && bridge >= coarseBridgeThreshold)
-	if bridged && decision == "reject" {
+	// The profile-match guard only blocks a no_profile_bridge reject; clear
+	// keyword collisions, non-news, and other junk reasons stay rejected.
+	if bridged && decision == "reject" && (reason == "no_profile_bridge" || reason == "major_news_no_bridge") {
 		decision = "monitor_only"
-		if reason == "no_profile_bridge" || reason == "major_news_no_bridge" {
-			reason = "plausible_client_bridge"
-		}
+		reason = "plausible_client_bridge"
 		rules = append(rules, "profile_bridge_floor")
 	}
 	if hasSafety && safety >= coarseSafetyThreshold {
@@ -721,7 +721,7 @@ func printCoarseFilterHelp(w io.Writer) {
 	uiSection(w, "behavior")
 	uiKV(w, "contract", "same decisions file the LLM worker path produces; feed it to filter-apply unchanged")
 	uiKV(w, "one call per signal", "six typed questions: decision, reason, is_news, profile_bridge, promotional, safety_risk")
-	uiKV(w, "post-rules", "reason consistency, profile-bridge floor, safety floor, promotional floor, uncertainty floor; big-story recall stays in filter-apply")
+	uiKV(w, "post-rules", "reason consistency, profile-bridge floor (no_profile_bridge rejects), safety floor, promotional floor, uncertainty floor; big-story recall stays in filter-apply")
 	uiKV(w, "failures", "a failed call keeps the signal as monitor_only; more than 20% failures exits non-zero so the skill falls back to LLM workers")
 	uiKV(w, "credentials", "TYPESAFE_API_KEY via env, .env, or: newsjack auth set-typesafe --key <key>")
 	uiKV(w, "base URL", envTypeSafeBaseURL+" overrides "+typesafeDefaultBaseURL)

@@ -122,7 +122,7 @@ func TestCoarseFilterJevEndToEnd(t *testing.T) {
 	server, calls := fakeTypeSafe(t, func(id string, attempt int) (int, map[string]any) {
 		usage := map[string]any{"input_tokens": 1000, "output_tokens": 0}
 		switch id {
-		case "s1": // confident reject on a signal with a profile match → floored to monitor_only
+		case "s1": // confident keyword-collision reject stays rejected despite a profile match
 			return 200, map[string]any{"model": "jev-2026-09", "usage": usage, "answers": map[string]any{
 				"decision": choiceAnswer("reject", 0.9, map[string]float64{"reject": 0.9, "monitor_only": 0.08, "keep": 0.02}),
 				"reason":   choiceAnswer("keyword_collision", 0.7, map[string]float64{"keyword_collision": 0.7, "no_profile_bridge": 0.2}),
@@ -195,8 +195,8 @@ func TestCoarseFilterJevEndToEnd(t *testing.T) {
 		byID[stringValue(d["signal_id"])] = d
 	}
 	s1 := byID["s1"]
-	if s1["decision"] != "monitor_only" || s1["reason"] != "keyword_collision" || !contains(toStringSlice(s1["post_rules"]), "profile_bridge_floor") {
-		t.Fatalf("s1 should be floored to monitor_only by the profile bridge: %#v", s1)
+	if s1["decision"] != "reject" || s1["reason"] != "keyword_collision" || s1["confidence"] != "high" || len(toStringSlice(s1["post_rules"])) != 0 {
+		t.Fatalf("s1 keyword-collision reject should not be floored by the profile bridge: %#v", s1)
 	}
 	if !strings.HasPrefix(stringValue(s1["rationale"]), "Jev: reject (0.90)") {
 		t.Fatalf("rationale should disclose the engine and raw answer: %s", s1["rationale"])
@@ -222,8 +222,8 @@ func TestCoarseFilterJevEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("filter-apply rejected the jev output: %v", err)
 	}
-	if got := len(signalSlice(applied["signals"])); got != 4 {
-		t.Fatalf("filter-apply selected %d signals, want 4", got)
+	if got := len(signalSlice(applied["signals"])); got != 3 {
+		t.Fatalf("filter-apply selected %d signals, want 3", got)
 	}
 }
 
@@ -374,8 +374,14 @@ func TestCoarsePostRules(t *testing.T) {
 		{"reason inconsistent with reject", plain, answers("reject", 0.9, "relevant_news", nil), "reject", "off_beat", "medium", []string{"reason_consistency"}},
 		{"keep with junk reason", plain, answers("keep", 0.9, "keyword_collision", nil), "keep", "relevant_news", "medium", []string{"reason_consistency"}},
 		{"bridge noul floors reject", plain, answers("reject", 0.9, "no_profile_bridge", map[string]float64{"profile_bridge": 0.6}), "monitor_only", "plausible_client_bridge", "medium", []string{"profile_bridge_floor"}},
-		{"profile match floors reject", coarseSignal{ID: "x", ProfileMatches: []string{"Manus"}}, answers("reject", 0.9, "off_beat", map[string]float64{"profile_bridge": 0.1}), "monitor_only", "off_beat", "medium", []string{"profile_bridge_floor"}},
+		{"profile match floors no_profile_bridge reject", coarseSignal{ID: "x", ProfileMatches: []string{"Manus"}}, answers("reject", 0.9, "no_profile_bridge", map[string]float64{"profile_bridge": 0.1}), "monitor_only", "plausible_client_bridge", "medium", []string{"profile_bridge_floor"}},
+		{"no_profile_bridge reject passes without bridge", plain, answers("reject", 0.9, "no_profile_bridge", map[string]float64{"profile_bridge": 0.2}), "reject", "no_profile_bridge", "high", nil},
+		{"keyword collision reject ignores profile match", coarseSignal{ID: "x", ProfileMatches: []string{"Manus"}}, answers("reject", 0.9, "keyword_collision", map[string]float64{"profile_bridge": 0.8}), "reject", "keyword_collision", "high", nil},
+		{"not_news reject ignores typed bridge", plain, answers("reject", 0.9, "not_news", map[string]float64{"profile_bridge": 0.9}), "reject", "not_news", "high", nil},
+		{"off_beat reject ignores profile match", coarseSignal{ID: "x", ProfileMatches: []string{"Manus"}}, answers("reject", 0.9, "off_beat", map[string]float64{"profile_bridge": 0.1}), "reject", "off_beat", "high", nil},
+		{"low-confidence keyword collision still floors", coarseSignal{ID: "x", ProfileMatches: []string{"Manus"}}, answers("reject", 0.5, "keyword_collision", map[string]float64{"profile_bridge": 0.8}), "monitor_only", "keyword_collision", "low", []string{"uncertainty_floor"}},
 		{"safety floors keep", plain, answers("keep", 0.9, "relevant_news", map[string]float64{"safety_risk": 0.8}), "monitor_only", "safety_risk", "medium", []string{"safety_floor"}},
+		{"safety floors bridged keep", coarseSignal{ID: "x", ProfileMatches: []string{"Manus"}}, answers("keep", 0.9, "relevant_news", map[string]float64{"safety_risk": 0.8}), "monitor_only", "safety_risk", "medium", []string{"safety_floor"}},
 		{"promotional noul floors reject", plain, answers("reject", 0.9, "not_news", map[string]float64{"promotional": 0.75}), "monitor_only", "competitor_or_promotional", "medium", []string{"promotional_floor"}},
 		{"promotional metadata floors reject", coarseSignal{ID: "x", Promotional: true}, answers("reject", 0.9, "not_news", nil), "monitor_only", "competitor_or_promotional", "medium", []string{"promotional_floor"}},
 		{"promotional reason parks keep", plain, answers("keep", 0.9, "competitor_or_promotional", map[string]float64{"promotional": 0.86}), "monitor_only", "competitor_or_promotional", "medium", []string{"reason_consistency", "promotional_floor"}},
@@ -403,6 +409,44 @@ func TestCoarsePostRules(t *testing.T) {
 				t.Fatalf("decision must disclose the engine: %#v", got)
 			}
 		})
+	}
+}
+
+func TestCoarseKeywordCollisionRejectKeepsBigStoryGuardUpgrade(t *testing.T) {
+	signal := coarseSignalFromMap(coarseTestSignal("opera", "John Cleese Opera House tickets out now", map[string]any{
+		"features":   map[string]any{"profile_matches": []any{"Manus"}},
+		"story_size": map[string]any{"band": "high"},
+	}))
+	decision := coarseDecisionFromAnswers(signal, map[string]any{
+		"decision":       choiceAnswer("reject", 0.9, map[string]float64{"reject": 0.9, "monitor_only": 0.08, "keep": 0.02}),
+		"reason":         choiceAnswer("keyword_collision", 0.8, map[string]float64{"keyword_collision": 0.8, "no_profile_bridge": 0.1}),
+		"is_news":        noulAnswer(0.9),
+		"profile_bridge": noulAnswer(0.8),
+		"promotional":    noulAnswer(0.1),
+		"safety_risk":    noulAnswer(0.01),
+	})
+	if decision["decision"] != "reject" || decision["reason"] != "keyword_collision" || len(toStringSlice(decision["post_rules"])) != 0 {
+		t.Fatalf("coarse keyword-collision reject should stay rejected: %#v", decision)
+	}
+
+	candidates := map[string]any{
+		"monitor": map[string]any{"profile": map[string]any{"company": "Simular", "competitors": []any{"Manus"}}},
+		"signals": []any{signal.State},
+	}
+	applied, err := applyDecisions(candidates, map[string]any{"decisions": []any{decision}}, map[string]bool{"keep": true, "monitor_only": true}, false, false)
+	if err != nil {
+		t.Fatalf("applyDecisions error=%v", err)
+	}
+	signals := signalSlice(applied["signals"])
+	if len(signals) != 1 {
+		t.Fatalf("big story should survive filter-apply: selected=%d", len(signals))
+	}
+	guarded := valueOrEmptyMap(signals[0]["coarse_relevance"])
+	if guarded["decision"] != "monitor_only" || guarded["reason"] != "big_story_surfaced" || guarded["guardrail"] != "big_story_recall" {
+		t.Fatalf("expected independent big-story recall guard to upgrade the reject: %#v", guarded)
+	}
+	if guarded["weakness_flag"] != "keyword_collision" {
+		t.Fatalf("weakness_flag should preserve keyword_collision: %#v", guarded)
 	}
 }
 
