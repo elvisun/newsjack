@@ -459,6 +459,11 @@ func normalizeLooseDate(value string) string {
 	if parsed, err := http.ParseTime(value); err == nil {
 		return parsed.UTC().Format(time.RFC3339Nano)
 	}
+	for _, layout := range []string{time.RFC1123Z, time.RFC1123} {
+		if parsed, err := time.Parse(layout, value); err == nil {
+			return parsed.UTC().Format(time.RFC3339Nano)
+		}
+	}
 	return value
 }
 
