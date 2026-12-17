@@ -51,20 +51,90 @@ func profileFromFile(path string) (monitorProfile, error) {
 }
 
 func profileFromMap(payload map[string]any) monitorProfile {
+	nested, _ := payload["profile"].(map[string]any)
 	p := defaultProfile()
-	p.Raw = payload
-	p.Company = firstString(payload["company"], payload["client"])
-	p.Description = stringValue(payload["description"])
-	p.Topics = stringListValue(firstValue(payload, "topics", "beats"))
-	p.Competitors = stringListValue(payload["competitors"])
-	p.SearchTerms = stringListValue(firstValue(payload, "search_terms", "queries"))
-	p.FeedURLs = stringListValue(firstValue(payload, "feed_urls", "feeds", "rss_feeds"))
-	p.XNews = dictValue(payload["x_news"], map[string]any{"enabled": true})
-	p.XTrends = dictValue(payload["x_trends"], map[string]any{"mode": "none", "woeids": []any{}, "locations": []any{}})
-	p.Spokespeople = stringListValue(firstValue(payload, "spokespeople", "experts"))
-	p.Standing = stringListValue(firstValue(payload, "standing", "expertise"))
-	p.Exclusions = stringListValue(firstValue(payload, "exclusions", "do_not_newsjack"))
+	p.Raw = profilePayload(payload)
+	p.Company = firstString(payload["company"], payload["client"], nested["company"], nested["client"])
+	p.Description = firstString(payload["description"], nested["description"])
+	p.readDiscoverySources(payload)
+	if nested != nil && !p.hasUsableSources() {
+		p.readDiscoverySources(nested)
+	}
+	p.XNews = profilePickDict(payload, nested, "x_news", map[string]any{"enabled": true})
+	p.XTrends = profilePickDict(payload, nested, "x_trends", map[string]any{"mode": "none", "woeids": []any{}, "locations": []any{}})
+	p.Spokespeople = profilePickList(stringListValue, payload, nested, "spokespeople", "experts")
+	p.Standing = profilePickList(stringListValue, payload, nested, "standing", "expertise")
+	p.Exclusions = profilePickList(stringListValue, payload, nested, "exclusions", "do_not_newsjack")
 	return p
+}
+
+func (p *monitorProfile) readDiscoverySources(source map[string]any) {
+	p.Topics = profileStringListValue(firstValue(source, "topics", "beats"))
+	p.Competitors = profileStringListValue(firstValue(source, "competitors"))
+	p.SearchTerms = profileStringListValue(firstValue(source, "search_terms", "queries"))
+	p.FeedURLs = profileStringListValue(firstValue(source, "feed_urls", "feeds", "rss_feeds"))
+}
+
+// profilePayload returns the effective profile map, preserving top-level
+// metadata while filling missing fields from a nested skill-envelope "profile"
+// object. Top-level values win when both levels define the same key.
+func profilePayload(payload map[string]any) map[string]any {
+	nested, ok := payload["profile"].(map[string]any)
+	if !ok {
+		return payload
+	}
+	merged := make(map[string]any, len(payload)+len(nested))
+	for k, v := range payload {
+		if k != "profile" {
+			merged[k] = v
+		}
+	}
+	for k, v := range nested {
+		current, exists := merged[k]
+		if !exists || current == nil || stringValue(current) == "" {
+			merged[k] = v
+		}
+	}
+	return merged
+}
+
+func profilePickList(parse func(any) []string, top, nested map[string]any, keys ...string) []string {
+	if values := parse(firstValue(top, keys...)); len(values) > 0 {
+		return values
+	}
+	return parse(firstValue(nested, keys...))
+}
+
+func profilePickDict(top, nested map[string]any, key string, def map[string]any) map[string]any {
+	if m, ok := top[key].(map[string]any); ok {
+		return dictValue(m, def)
+	}
+	if m, ok := nested[key].(map[string]any); ok {
+		return dictValue(m, def)
+	}
+	return dictValue(nil, def)
+}
+
+// profileStringListValue accepts only strings and lists of strings; booleans
+// and numbers are rejected instead of being coerced into source values.
+func profileStringListValue(v any) []string {
+	switch x := v.(type) {
+	case nil, string, []string:
+		return stringListValue(v)
+	case []any:
+		for _, item := range x {
+			if _, ok := item.(string); !ok {
+				return emptyStrings()
+			}
+		}
+		return stringListValue(x)
+	default:
+		return emptyStrings()
+	}
+}
+
+func (p monitorProfile) hasUsableSources() bool {
+	return len(p.Topics) > 0 || len(p.Competitors) > 0 || len(p.SearchTerms) > 0 || len(p.FeedURLs) > 0
 }
 
 func (p monitorProfile) queryTerms() []string {

@@ -918,10 +918,10 @@ func medialystConfigured() bool {
 
 func cmdMonitor(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		return fail(stderr, errors.New("usage: newsjack monitor init|test|run|schedule|status|open|brief|delivery"))
+		return fail(stderr, errors.New("usage: newsjack monitor init|setup|test|run|schedule|status|open|brief|delivery"))
 	}
 	switch args[0] {
-	case "init":
+	case "init", "setup":
 		return cmdMonitorInit(args[1:], stdout, stderr)
 	case "test":
 		return cmdMonitorTest(args[1:], stdout, stderr)
@@ -951,13 +951,16 @@ func cmdMonitorInit(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if *profilePath == "" {
-		return fail(stderr, errors.New("usage: newsjack monitor init [slug] --profile profile.json"))
+		return fail(stderr, errors.New("usage: newsjack monitor init|setup [slug] --profile profile.json"))
 	}
 	payload, err := readJSONMap(*profilePath)
 	if err != nil {
 		return fail(stderr, err)
 	}
 	profile := profileFromMap(payload)
+	if !profile.hasUsableSources() {
+		return fail(stderr, errors.New(`profile has no usable topics, competitors, search_terms, or feed_urls; expected these fields at the top level or inside a top-level "profile" object`))
+	}
 	slug := ""
 	if fs.NArg() > 0 {
 		slug = fs.Arg(0)
