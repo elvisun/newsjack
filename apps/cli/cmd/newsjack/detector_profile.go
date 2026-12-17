@@ -56,16 +56,23 @@ func profileFromMap(payload map[string]any) monitorProfile {
 	p.Raw = profilePayload(payload)
 	p.Company = firstString(payload["company"], payload["client"], nested["company"], nested["client"])
 	p.Description = firstString(payload["description"], nested["description"])
-	p.Topics = profilePickList(profileStringListValue, payload, nested, "topics", "beats")
-	p.Competitors = profilePickList(profileStringListValue, payload, nested, "competitors")
-	p.SearchTerms = profilePickList(profileStringListValue, payload, nested, "search_terms", "queries")
-	p.FeedURLs = profilePickList(profileStringListValue, payload, nested, "feed_urls", "feeds", "rss_feeds")
+	p.readDiscoverySources(payload)
+	if nested != nil && !p.hasUsableSources() {
+		p.readDiscoverySources(nested)
+	}
 	p.XNews = profilePickDict(payload, nested, "x_news", map[string]any{"enabled": true})
 	p.XTrends = profilePickDict(payload, nested, "x_trends", map[string]any{"mode": "none", "woeids": []any{}, "locations": []any{}})
 	p.Spokespeople = profilePickList(stringListValue, payload, nested, "spokespeople", "experts")
 	p.Standing = profilePickList(stringListValue, payload, nested, "standing", "expertise")
 	p.Exclusions = profilePickList(stringListValue, payload, nested, "exclusions", "do_not_newsjack")
 	return p
+}
+
+func (p *monitorProfile) readDiscoverySources(source map[string]any) {
+	p.Topics = profileStringListValue(firstValue(source, "topics", "beats"))
+	p.Competitors = profileStringListValue(firstValue(source, "competitors"))
+	p.SearchTerms = profileStringListValue(firstValue(source, "search_terms", "queries"))
+	p.FeedURLs = profileStringListValue(firstValue(source, "feed_urls", "feeds", "rss_feeds"))
 }
 
 // profilePayload returns the effective profile map, preserving top-level

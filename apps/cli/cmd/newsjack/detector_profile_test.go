@@ -182,6 +182,23 @@ func TestProfileFromMapPreservesSupportedSourceForms(t *testing.T) {
 	}
 }
 
+func TestProfileFromMapKeepsFlatDiscoverySourcesTogether(t *testing.T) {
+	profile := profileFromMap(map[string]any{
+		"topics": []any{"coffee"},
+		"profile": map[string]any{
+			"topics":       []any{"tea"},
+			"search_terms": []any{"tea"},
+			"feed_urls":    []any{"https://example.com/tea.xml"},
+		},
+	})
+	if got := profile.queryTerms(); len(got) != 1 || got[0] != "coffee" {
+		t.Fatalf("query terms = %v, want [coffee]", got)
+	}
+	if len(profile.FeedURLs) != 0 {
+		t.Fatalf("nested feeds leaked into a flat profile: %v", profile.FeedURLs)
+	}
+}
+
 func TestProfileFromMapPreservesTopLevelMetadataWithNestedProfile(t *testing.T) {
 	mixed := profileFromMap(map[string]any{
 		"company":     "Flat Co",
